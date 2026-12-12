@@ -1,0 +1,7 @@
+# Requires Python 3.11.x.
+# MediaPipe already depends on opencv-contrib-python. Pin one OpenCV wheel only.
+mediapipe==0.10.35
+opencv-contrib-python==4.13.0.92
+python-dotenv==1.2.2
+# Serial link to the HC-05 Bluetooth module (or the fake car).
+pyserial==3.5

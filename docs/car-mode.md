@@ -1,0 +1,147 @@
+# NEO HandNav Car: technical notes
+
+The app drives the club's Bluetooth car with hand gestures. It uses the
+HandNav hand tracker and gesture classifier and sends the same one-letter
+commands as the phone RC app: `F` forward, `B` backward, `L` left, `R` right,
+`S` stop.
+
+```
+Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> SerialLink -> HC-05 -> Arduino
+          (reused)       (reused)            gesture->F/B/L/R/S  ~20 per second   pyserial
+```
+
+| File | Role |
+|---|---|
+| `main.py` | Camera loop |
+| `backend/camera.py` | Background reader that always returns the newest frame |
+| `backend/gesture_classifier.py` | Hand landmarks -> gesture; only `CAR_GESTURES` are enabled |
+| `backend/car_controller.py` | Enabled gestures, gesture -> command, arm/disarm, safety rules |
+| `backend/car_link.py` | Serial/Bluetooth link with background reconnect, 20 Hz keep-alive |
+| `ui/car_overlay.py` | Car status panel: link, ARMED/DISARMED, current command |
+| `firmware/NeoCar/` | Arduino sketch for the car: Bluetooth data -> action |
+| `scripts/fake_car.py` | Fake car for testing without hardware |
+| `tests/` | Automated tests |
+
+## Gestures
+
+| Gesture | Command |
+|---|---|
+| Hold fist ~1 s, thumb tucked in | Arm / disarm (toggles once; release before toggling again) |
+| Closed hand, thumb up | `F` forward |
+| Closed hand, thumb down | `B` backward |
+| Closed hand, thumb to your left / right | `L` / `R` turn |
+| Open palm, any other pose | `S` stop |
+| No hand or two hands | `S` stop; disarms after 3 s |
+| Space key | Emergency stop and disarm |
+
+Each thumb direction covers about 41 degrees to either side; on a diagonal
+neither direction is accepted. To stop, open the palm: tucking the thumb in also
+stops the car, but holding that fist for a second disarms it. An open palm, a fist or losing the hand stops the car as soon as it is
+recognized; an unknown pose stops it after `CAR_UNKNOWN_GRACE_MS` (150 ms).
+Moving or changing direction needs the pose
+to be held for `CAR_COMMAND_CONFIRM_MS` (60 ms) first.
+
+## Disabled gestures
+
+Two fingers (scroll, pages, click), point and pinch/zoom come from HandNav and are
+not used here. The classifier reports them as `NONE` (shown as "Unknown"), so
+they can neither move nor arm the car. The enabled set is `CAR_GESTURES` in
+`backend/car_controller.py`; to use another gesture, map it to a command in
+`GESTURE_TO_COMMAND`, which also enables it.
+
+## Testing without the car
+
+1. Start the fake car. It behaves like `firmware/NeoCar`: it accepts both
+   formats, replies with its action and stops after 300 ms without a command.
+
+   ```bash
+   python scripts/fake_car.py              # window with a top-view car
+   python scripts/fake_car.py --no-gui     # terminal log only
+   python scripts/fake_car.py --no-watchdog  # behave like the original firmware
+   ```
+
+2. In another terminal, start the app pointed at the fake car:
+
+   ```bash
+   python main.py --port socket://127.0.0.1:7777
+   ```
+
+3. Hold a fist until `ARMED`, then stick the thumb up: the fake car drives forward and its
+   terminal prints `S -> F (FORWARD)`. Press Ctrl+Z in the
+   app's terminal while the car is moving to freeze it: the fake car reports
+   `WATCHDOG ... -> STOP` (`fg` resumes). Quitting normally sends `S` first.
+
+`python main.py --dry-run` prints the commands without any car.
+
+In VS Code, run the compound launch configuration
+**"Car: Xe ảo + điều khiển cử chỉ (chạy cả hai)"** to start both.
+
+Automated tests (no camera needed):
+
+```bash
+python -m unittest discover -s tests
+```
+
+## If the car reacts late
+
+The panel shows `FPS` and where hand tracking runs. Expect about 30 FPS and
+`GPU`.
+
+* **`CPU` instead of `GPU`:** tracking takes about three times longer. The
+  terminal prints why the GPU could not start (`HAND_DELEGATE` in `.env`).
+* **`GPU` but well under 30 FPS:** the webcam is probably slowing down in dim
+  light. Add light, or on Linux turn that behaviour off until the next reboot:
+  `v4l2-ctl -d /dev/video0 -c exposure_dynamic_framerate=0` (the picture gets
+  darker).
+* **Too sensitive:** raise `CAR_COMMAND_CONFIRM_MS`; each extra 33 ms is one more
+  camera frame of delay.
+
+## Connecting the real car (HC-05)
+
+Pair the HC-05 first (default PIN `1234` or `0000`), then set `CAR_PORT` in
+`.env`:
+
+* **Windows:** Settings -> Bluetooth -> More Bluetooth options -> COM Ports.
+  Use the *Outgoing* port, e.g. `CAR_PORT=COM5`.
+* **Linux:** `bluetoothctl` -> `pair <MAC>` -> `trust <MAC>`, then
+  `sudo rfcomm bind 0 <MAC> 1` and `CAR_PORT=/dev/rfcomm0`. Your user needs
+  access to the port (`uucp` group on Arch, `dialout` on Debian/Ubuntu).
+  On Arch, `rfcomm` is in the `bluez-deprecated-tools` package.
+* **macOS:** `CAR_PORT=/dev/tty.HC-05` (name may differ).
+
+`CAR_BAUDRATE` must match `Serial.begin(...)` in the firmware (HC-05 default
+is 9600). If the link drops, the panel shows `DISCONNECTED` and the app
+reconnects every second; the car must stop by itself (firmware watchdog).
+
+## Bluetooth data
+
+| Gesture | `CAR_COMMAND_FORMAT=letter` | `CAR_COMMAND_FORMAT=word` | Action on the car |
+|---|---|---|---|
+| Thumb up | `F` | `Forward` + newline | `ACTION_FORWARD` |
+| Thumb down | `B` | `Backward` + newline | `ACTION_BACKWARD` |
+| Thumb left | `L` | `Left` + newline | `ACTION_LEFT` |
+| Thumb right | `R` | `Right` + newline | `ACTION_RIGHT` |
+| Everything else | `S` | `Stop` + newline | `ACTION_STOP` |
+
+Plain ASCII, repeated up to 20 times per second. `letter` is the default and
+matches the phone RC app; keep it unless the firmware needs words.
+
+## Car firmware
+
+`firmware/NeoCar/` is a ready Arduino sketch, except for the motor code:
+
+1. Open `NeoCar.ino` and paste the car's motor code into the six functions at
+   the top (`setupMotors`, `moveForward`, ...).
+2. Disconnect the HC-05 from pins 0/1, upload, connect it again.
+
+`readAction(char)` in `CarAction.h` turns received data into an action and works
+for both formats without changes. To add it to an existing sketch, copy that file
+next to it and call `readAction((char)Serial.read())`.
+
+When the action changes, the car sends its name back and the laptop panel shows
+it as `Car: Forward`. That confirms the data went all the way to the car and was
+understood. After 300 ms without a command the sketch stops the motors.
+
+Older firmware without these parts also works, but shows no `Car:` reply and,
+without the timeout, keeps running the last command if the laptop or Bluetooth
+link fails. Check that it ignores unknown characters before using `word`.
