@@ -31,7 +31,7 @@ Without hardware, use the fake car (two terminals):
 
 `./run_handnav.sh --dry-run` only prints the commands. For the real car, set `CAR_PORT` in `.env` and run `./run_handnav.sh` (Windows: `run_handnav.cmd`). See [docs/car-mode.md](docs/car-mode.md) for HC-08 setup and the firmware watchdog.
 
-Commands go out as `F`, `B`, `L`, `R`, `S`, or as `Forward`, `Backward`, `Left`, `Right`, `Stop` with `CAR_COMMAND_FORMAT=word`. The Arduino code that receives them is in [firmware/NeoCar](firmware/NeoCar).
+Commands go out as `F`, `B`, `L`, `R`, `S`, or as `Forward`, `Backward`, `Left`, `Right`, `Stop` with `CAR_COMMAND_FORMAT=word`. The Arduino code that receives them is in [firmware/NeoCar](firmware/NeoCar). For [firmware/TEST_RC](firmware/TEST_RC), which uses the phone app's letters, set `CAR_COMMAND_FORMAT=abcd`.
 
 ## Gestures
 

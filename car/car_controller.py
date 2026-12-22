@@ -40,13 +40,26 @@ class CarCommand(str, Enum):
         """What is sent to the car: ``F`` ("letter") or ``Forward\\n`` ("word").
 
         Words keep the command letter as their only capital, so firmware that
-        looks for F/B/L/R/S understands both.
+        looks for F/B/L/R/S understands both. "abcd" is for firmware/TEST_RC,
+        where B means right, not backward: the setting must match the firmware.
         """
         if command_format == "letter":
             return self.value
         if command_format == "word":
             return self.label + "\n"
-        raise ValueError("CAR_COMMAND_FORMAT must be letter or word")
+        if command_format == "abcd":
+            return _ABCD[self]
+        raise ValueError("CAR_COMMAND_FORMAT must be letter, word or abcd")
+
+
+# The arrow buttons of the phone app, as read by firmware/TEST_RC.
+_ABCD = {
+    CarCommand.FORWARD: "A",
+    CarCommand.RIGHT: "B",
+    CarCommand.BACKWARD: "C",
+    CarCommand.LEFT: "D",
+    CarCommand.STOP: "S",
+}
 
 
 # Every movement is a closed hand with the thumb sticking out; the thumb points

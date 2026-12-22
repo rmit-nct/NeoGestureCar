@@ -53,6 +53,9 @@ class BluetoothDataTests(unittest.TestCase):
         self.assertEqual([c.bluetooth_data() for c in CarCommand], ["F", "B", "L", "R", "S"])
         self.assertEqual([c.bluetooth_data("word") for c in CarCommand],
                          ["Forward\n", "Backward\n", "Left\n", "Right\n", "Stop\n"])
+        # The cases in firmware/TEST_RC/TEST_RC.ino.
+        self.assertEqual({c.name: c.bluetooth_data("abcd") for c in CarCommand},
+                         {"FORWARD": "A", "BACKWARD": "C", "LEFT": "D", "RIGHT": "B", "STOP": "S"})
         with self.assertRaises(ValueError):
             CarCommand.STOP.bluetooth_data("json")
 

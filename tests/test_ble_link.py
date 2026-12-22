@@ -17,17 +17,27 @@ class FakeBle:
     def __init__(self, name="HC-08"):
         self.device = SimpleNamespace(name=name, address=ADDRESS)
         self.in_range = True
+        self.system_connected = False
         self.write_seconds = 0.0
         self.written = []
         self.client = None
         self.car = FakeCar(log=lambda _: None)
         ble = self
 
+        class BleakAdapter:
+            @classmethod
+            async def get(cls):
+                return cls()
+
+            async def get_connected_devices(self):
+                return [ble.device] if ble.system_connected else []
+
         class BleakScanner:
             @staticmethod
             async def find_device_by_filter(matches, timeout):
                 advertisement = SimpleNamespace(local_name=ble.device.name)
-                if ble.in_range and matches(ble.device, advertisement):
+                # A connected module does not advertise.
+                if ble.in_range and not ble.system_connected and matches(ble.device, advertisement):
                     return ble.device
                 await asyncio.sleep(timeout)
                 return None
@@ -58,7 +68,7 @@ class FakeBle:
                     self.notify(characteristic, bytearray(b"Car "))
                     self.notify(characteristic, bytearray(ble.car.command.encode() + b"\r\n"))
 
-        self.BleakScanner, self.BleakClient = BleakScanner, BleakClient
+        self.BleakAdapter, self.BleakScanner, self.BleakClient = BleakAdapter, BleakScanner, BleakClient
 
     def drop(self):
         def lost():
@@ -88,11 +98,21 @@ class BleLinkTests(unittest.TestCase):
         for target in ("hc-08", ADDRESS.lower()):
             self.assertIn(ADDRESS, self.open(target).status)
 
+    def test_uses_a_module_the_system_is_already_connected_to(self):
+        ble = FakeBle()
+        ble.system_connected = True
+        link = self.open(ble=ble)
+        link.write("F")
+        self.assertTrue(wait_until(lambda: ble.car.command == "F"))
+
     def test_never_connects_to_another_device(self):
-        link = self.open(ble=FakeBle(name="HC-08 of another car"), connected=False)
-        self.assertTrue(wait_until(lambda: "not found" in link.status))
-        self.assertFalse(link.write("F"))
-        self.assertIsNone(self.ble.client)
+        for system_connected in (False, True):
+            ble = FakeBle(name="HC-08 of another car")
+            ble.system_connected = system_connected
+            link = self.open(ble=ble, connected=False)
+            self.assertTrue(wait_until(lambda: "not found" in link.status))
+            self.assertFalse(link.write("F"))
+            self.assertIsNone(ble.client)
 
     def test_slow_radio_sends_the_newest_command_not_a_backlog(self):
         link = self.open()

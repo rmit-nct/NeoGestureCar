@@ -162,7 +162,12 @@ Debian/Ubuntu).
 | Everything else | `S` | `Stop` + newline | `ACTION_STOP` |
 
 Plain ASCII, repeated up to 20 times per second. `letter` is the default and
-matches the phone RC app; keep it unless the firmware needs words.
+matches `firmware/NeoCar` and the fake car.
+
+`CAR_COMMAND_FORMAT=abcd` is for `firmware/TEST_RC`, which uses the arrow buttons
+of the phone app: `A` forward, `C` backward, `D` left, `B` right, `S` stop. The
+setting must match the sketch on the car: `B` means backward in one and right in
+the other. The fake car does not understand `abcd`.
 
 ## Car firmware
 

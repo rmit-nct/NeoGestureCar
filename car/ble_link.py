@@ -76,6 +76,12 @@ class BleLink(CarReplies):
         except asyncio.CancelledError:
             pass
         finally:
+            # bleak keeps a task of its own running.
+            leftovers = asyncio.all_tasks(self._loop)
+            for task in leftovers:
+                task.cancel()
+            if leftovers:
+                self._loop.run_until_complete(asyncio.gather(*leftovers, return_exceptions=True))
             self._loop.close()
 
     async def _run(self) -> None:
@@ -88,14 +94,23 @@ class BleLink(CarReplies):
                 return
             await asyncio.sleep(self.reconnect_seconds)
 
-    def _is_target(self, device, advertisement) -> bool:
-        names = (device.address, device.name, advertisement.local_name)
+    def _is_target(self, device, advertisement=None) -> bool:
+        names = (device.address, device.name, advertisement and advertisement.local_name)
         return self.target.lower() in [name.strip().lower() for name in names if name]
+
+    async def _find(self):
+        # A module the system is already connected to (e.g. from the Bluetooth
+        # settings) no longer advertises, so a scan would never find it.
+        adapter = await self._ble.BleakAdapter.get()
+        for device in await adapter.get_connected_devices():
+            if self._is_target(device):
+                return device
+        return await self._ble.BleakScanner.find_device_by_filter(
+            self._is_target, timeout=self.scan_seconds)
 
     async def _session(self) -> None:
         """Find the module, connect, and send commands until the link ends."""
-        device = await self._ble.BleakScanner.find_device_by_filter(
-            self._is_target, timeout=self.scan_seconds)
+        device = await self._find()
         if device is None:
             raise ConnectionError("not found")
         async with self._ble.BleakClient(
