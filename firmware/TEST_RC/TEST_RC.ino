@@ -50,9 +50,9 @@ void loop() {
     Serial.println(cmd);
 
     switch (cmd) {
-      case 'C': drive(HIGH, LOW,  HIGH, LOW);  break; // Lên: tiến
+      case 'A': drive(HIGH, LOW,  HIGH, LOW);  break; // Lên: tiến
       case 'D': drive(LOW, HIGH,  HIGH, LOW);  break; // Trái: xoay trái
-      case 'A': drive(LOW, HIGH,  LOW, HIGH);  break; // Xuống: lùi
+      case 'C': drive(LOW, HIGH,  LOW, HIGH);  break; // Xuống: lùi
       case 'B': drive(HIGH, LOW,  LOW, HIGH);  break; // Phải: xoay phải
       case 'S': stopMotors();                 break; // Dừng, nếu app có nút S
     }

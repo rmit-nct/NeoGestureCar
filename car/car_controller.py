@@ -52,12 +52,12 @@ class CarCommand(str, Enum):
         raise ValueError("CAR_COMMAND_FORMAT must be letter, word or abcd")
 
 
-# The arrow buttons of the phone app, as read by firmware/TEST_RC.
+# The letters firmware/TEST_RC reads.
 _ABCD = {
-    CarCommand.FORWARD: "A",
-    CarCommand.RIGHT: "B",
-    CarCommand.BACKWARD: "C",
+    CarCommand.FORWARD: "C",
+    CarCommand.BACKWARD: "A",
     CarCommand.LEFT: "D",
+    CarCommand.RIGHT: "B",
     CarCommand.STOP: "S",
 }
 
