@@ -1,8 +1,8 @@
 import time
 import unittest
 
-from backend.car_controller import CarCommand
-from backend.car_link import CommandSender, DryRunLink, SerialLink
+from car.car_controller import CarCommand
+from car.car_link import CommandSender, DryRunLink, SerialLink
 from scripts.fake_car import FakeCar, FakeCarServer
 
 

@@ -20,15 +20,14 @@ import time
 import cv2
 from dotenv import load_dotenv
 
-from backend.camera import LatestFrameCamera
-from backend.car_controller import (
+from car.car_controller import (
     CAR_GESTURES, CarCommand, CarController, CarSettings, gesture_label,
 )
-from backend.car_link import CommandSender, DryRunLink, SerialLink
-from backend.gesture_classifier import GestureClassifier
-from backend.hand_selector import HandSelector
-from backend.hand_tracker import HandTracker
-from ui.car_overlay import render_car_panel
+from car.car_link import CommandSender, DryRunLink, SerialLink
+from ui.car_overlay import draw_hand, render_car_panel
+from vision.camera import LatestFrameCamera
+from vision.gesture_classifier import GestureClassifier
+from vision.hand_tracker import HandTracker
 
 WINDOW_NAME = "NEO Car Gesture - press Q to quit"
 
@@ -52,26 +51,29 @@ def _window_scale(cli_value: float | None) -> float:
     return min(max(value, 0.5), 4.0)
 
 
-def read_gesture(hands, selector, classifier, now, image_width):
-    """Gesture of the nearest hand. Return ``(gesture, name, chosen index)``.
+def read_gesture(hands, classifiers, now, image_width):
+    """Return ``(gesture, name)`` of the driving hand.
 
-    ``gesture`` is ``None`` when no hand is in view.
+    ``gesture`` is ``None`` when no hand may drive. ``classifiers`` holds one
+    classifier per followed hand, so the gesture of the hand that takes over is
+    already known. A new hand gets a new one: smoothing never mixes two hands.
     """
-    chosen, new_hand = selector.select(hands)
-    if chosen is None:
-        classifier.reset()
-        return None, "no hand", None
-    if new_hand:
-        classifier.reset()  # its smoothing still holds the previous hand
-    try:
-        result = classifier.classify(hands[chosen], now, image_width)
-        gesture, name = result.gesture, gesture_label(result.gesture)
-    except ValueError:
-        classifier.reset()
-        gesture, name = None, "invalid landmarks"
-    if len(hands) > 1:
-        name += f" (nearest of {len(hands)})"
-    return gesture, name, chosen
+    followed = [hand for hand in (hands.driver, hands.runner_up) if hand is not None]
+    for gone in classifiers.keys() - {hand.id for hand in followed}:
+        del classifiers[gone]
+    gesture, name = None, "waiting for the driver's hand" if hands.count else "no hand"
+    for hand in followed:
+        if hand.id not in classifiers:
+            classifiers[hand.id] = GestureClassifier(enabled_gestures=CAR_GESTURES, min_stable_frames=2)
+        try:
+            found = classifiers[hand.id].classify(hand.landmarks, now, image_width).gesture
+        except ValueError:
+            found = None
+        if hand is hands.driver:
+            gesture, name = found, gesture_label(found) if found is not None else "invalid landmarks"
+            if hands.count > 1:
+                name += f" (nearest of {hands.count})"
+    return gesture, name
 
 
 def main() -> int:
@@ -93,8 +95,7 @@ def main() -> int:
         disarm_after_lost_seconds=_ms("CAR_DISARM_AFTER_LOST_MS", 3000),
     )
     controller = CarController(settings)
-    selector = HandSelector()
-    classifier = GestureClassifier(enabled_gestures=CAR_GESTURES, min_stable_frames=2)
+    classifiers = {}
 
     if args.dry_run or not port:
         if not args.dry_run:
@@ -109,18 +110,7 @@ def main() -> int:
         print("Could not open the webcam. Close other camera apps or change CAMERA_INDEX in .env.")
         link.close()
         return 1
-    tracker = HandTracker(
-        max_hands=2,
-        detection_con=float(os.getenv("MIN_HAND_DETECTION_CONFIDENCE", "0.60")),
-        track_con=float(os.getenv("MIN_TRACKING_CONFIDENCE", "0.60")),
-        delegate=os.getenv("HAND_DELEGATE", "auto").strip().lower(),
-    )
-    if tracker.detector is None:
-        print("Could not initialize MediaPipe HandLandmarker.")
-        capture.release()
-        link.close()
-        return 1
-
+    tracker = HandTracker()
     capture = LatestFrameCamera(capture)
     print(f"NEO Car Gesture started. Link: {link.status}")
     print("Hold FIST to arm | FIST + THUMB up: forward, down: reverse, left/right: turn | "
@@ -139,17 +129,20 @@ def main() -> int:
                 print("The webcam opened but no frame could be read.")
                 return 1
             frame = cv2.flip(frame, 1)
-            tracker.process_frame(frame)
-            hands = tracker.get_landmarks(frame, draw=False)
             now = time.monotonic()
+            hands = tracker.process(frame, now)
             if previous is not None and now > previous:
                 fps = .9 * fps + .1 / (now - previous) if fps else 1 / (now - previous)
             previous = now
 
             # Several hands: only the nearest one drives (green), others are grey.
-            gesture, gesture_name, chosen = read_gesture(hands, selector, classifier, now, frame.shape[1])
-            for i, hand in enumerate(hands):
-                tracker._draw_landmarks(frame, hand, (0, 255, 0) if i == chosen else (130, 130, 130))
+            gesture, gesture_name = read_gesture(hands, classifiers, now, frame.shape[1])
+            for landmarks in hands.others:
+                draw_hand(frame, landmarks, (130, 130, 130))
+            if hands.runner_up is not None:
+                draw_hand(frame, hands.runner_up.landmarks, (130, 130, 130))
+            if hands.driver is not None:
+                draw_hand(frame, hands.driver.landmarks, (0, 255, 0))
 
             command = controller.update(gesture, now)
             sender.send(command.bluetooth_data(command_format), now)
@@ -163,7 +156,6 @@ def main() -> int:
                 status=controller.status, arm_progress=controller.arm_progress,
                 link_status=link.status + (f"   |   Car: {link.reply}" if link.reply else ""),
                 link_ok=link.connected, sent_count=sender.sent_count, fps=fps,
-                engine=tracker.delegate,
             )
             cv2.imshow(WINDOW_NAME, display)
             if not window_sized:
@@ -187,7 +179,6 @@ def main() -> int:
         link.close()
         capture.release()
         cv2.destroyAllWindows()
-        tracker.detector.close()
     print(f"NEO Car Gesture stopped. Commands sent: {sender.sent_count}.")
     return 0
 

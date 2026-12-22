@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 
-from backend.gesture_classifier import Gesture, GestureClassifier
+from vision.gesture_classifier import Gesture, GestureClassifier
 
 
 OPEN_HAND = [

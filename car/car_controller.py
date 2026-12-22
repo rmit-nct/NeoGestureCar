@@ -3,14 +3,14 @@
 The car firmware (and the phone RC app it already works with) understands one
 ASCII character per command: F (forward), B (backward), L (left), R (right) and
 S (stop). This module only decides *which* character should be sent now; the
-transport lives in ``backend.car_link``.
+transport lives in ``car.car_link``.
 
 Safety rules from the NEO Car Gesture proposal:
 
 * The car only moves while ARMED. Holding a fist (thumb tucked in) toggles armed/disarmed once;
   the fist must be released before it can toggle again.
 * Open palm, an unknown pose or no hand mean STOP. With several hands in view,
-  only the nearest one counts (``backend.hand_selector``).
+  only the nearest one counts (``vision.hand_selector``).
 * Stopping is immediate. Starting or changing direction must be confirmed for
   a short time so a single misread frame cannot move the car.
 * If the hand stays out of view for a while, the car disarms itself.
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from enum import Enum
 from math import isfinite
 
-from backend.gesture_classifier import Gesture
+from vision.gesture_classifier import Gesture
 
 
 class CarCommand(str, Enum):

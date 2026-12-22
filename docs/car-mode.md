@@ -13,11 +13,12 @@ Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> 
 | File | Role |
 |---|---|
 | `main.py` | Camera loop |
-| `backend/camera.py` | Background reader that always returns the newest frame |
-| `backend/hand_selector.py` | Picks the nearest hand when several are in view |
-| `backend/gesture_classifier.py` | Hand landmarks -> gesture; only `CAR_GESTURES` are enabled |
-| `backend/car_controller.py` | Enabled gestures, gesture -> command, arm/disarm, safety rules |
-| `backend/car_link.py` | Serial/Bluetooth link with background reconnect, 20 Hz keep-alive |
+| `vision/camera.py` | Background reader that always returns the newest frame |
+| `vision/hand_tracker.py` | Finds all palms, then the 21 landmarks of the driving hand and the runner-up |
+| `vision/hand_selector.py` | Picks the nearest hand when several are in view |
+| `vision/gesture_classifier.py` | Hand landmarks -> gesture; only `CAR_GESTURES` are enabled |
+| `car/car_controller.py` | Enabled gestures, gesture -> command, arm/disarm, safety rules |
+| `car/car_link.py` | Serial/Bluetooth link with background reconnect, 20 Hz keep-alive |
 | `ui/car_overlay.py` | Car status panel: link, ARMED/DISARMED, current command |
 | `firmware/NeoCar/` | Arduino sketch for the car: Bluetooth data -> action |
 | `scripts/fake_car.py` | Fake car for testing without hardware |
@@ -33,7 +34,7 @@ Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> 
 | Closed hand, thumb to your left / right | `L` / `R` turn |
 | Open palm, any other pose | `S` stop |
 | No hand | `S` stop; disarms after 3 s |
-| Two hands in view | The nearest hand drives; the other is ignored |
+| Several hands in view | The nearest hand drives; the others are ignored |
 | Space key | Emergency stop and disarm |
 
 Each thumb direction covers about 41 degrees to either side; on a diagonal
@@ -46,21 +47,29 @@ to be held for `CAR_COMMAND_CONFIRM_MS` (60 ms) first.
 ## Several hands in view
 
 The hand with the biggest palm in the picture, which is the one nearest the
-camera, drives the car and is drawn green; the other is drawn grey and ignored.
-The panel shows `(nearest of 2)`. Control stays with the same hand until another
-hand is clearly nearer (palm 25% bigger), so two hands at a similar distance do
+camera, drives the car and is drawn green; the others are drawn grey and ignored.
+The panel shows for example `(nearest of 3)`. Control stays with the same hand until another
+hand is clearly nearer (palm 12% bigger), so two hands at a similar distance do
 not take turns. Anyone whose hand gets nearer to the camera than the driver's
 takes over the car.
 
-Hand tracking follows at most two hands (more would slow it down). With three or
-more hands in view, MediaPipe may not report the nearest one.
+When the driver's hand disappears, the car stops. A hand at a similar distance can
+take over at once; a clearly farther one has to wait half a second, so a
+bystander does not drive when the driver is missed for a few frames.
+
+The hand most likely to take over is followed with all its fingers too, so its
+gesture is already known when it gets nearer than the driver's. If that gesture
+means another direction, the car still stops for `CAR_COMMAND_CONFIRM_MS` first.
+
+There is no limit on the number of hands, and more than two do not slow tracking
+down: the rest are only searched for palms, so they are drawn without fingers.
 
 ## Disabled gestures
 
 Two fingers (scroll, pages, click), point and pinch/zoom come from HandNav and are
 not used here. The classifier reports them as `NONE` (shown as "Unknown"), so
 they can neither move nor arm the car. The enabled set is `CAR_GESTURES` in
-`backend/car_controller.py`; to use another gesture, map it to a command in
+`car/car_controller.py`; to use another gesture, map it to a command in
 `GESTURE_TO_COMMAND`, which also enables it.
 
 ## Testing without the car
@@ -98,15 +107,13 @@ python -m unittest discover -s tests
 
 ## If the car reacts late
 
-The panel shows `FPS` and where hand tracking runs. Expect about 30 FPS and
-`GPU`.
+The panel shows `FPS`. Expect about 30.
 
-* **`CPU` instead of `GPU`:** tracking takes about three times longer. The
-  terminal prints why the GPU could not start (`HAND_DELEGATE` in `.env`).
-* **`GPU` but well under 30 FPS:** the webcam is probably slowing down in dim
+* **Well under 30 FPS:** the webcam is probably slowing down in dim
   light. Add light, or on Linux turn that behaviour off until the next reboot:
   `v4l2-ctl -d /dev/video0 -c exposure_dynamic_framerate=0` (the picture gets
-  darker).
+  darker). Hand tracking runs on the CPU, so also close other heavy programs and
+  plug the laptop in.
 * **Too sensitive:** raise `CAR_COMMAND_CONFIRM_MS`; each extra 33 ms is one more
   camera frame of delay.
 

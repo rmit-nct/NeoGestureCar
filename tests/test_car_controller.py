@@ -3,8 +3,8 @@ import unittest
 from math import cos, radians, sin
 from pathlib import Path
 
-from backend.car_controller import CAR_GESTURES, CarCommand, CarController, CarSettings
-from backend.gesture_classifier import Gesture, GestureClassifier
+from car.car_controller import CAR_GESTURES, CarCommand, CarController, CarSettings
+from vision.gesture_classifier import Gesture, GestureClassifier
 from tests.test_gesture_classifier import (
     copy_hand, fist_hand, pinch_hand, point_hand, two_finger_hand,
 )

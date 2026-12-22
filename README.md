@@ -43,13 +43,31 @@ Commands go out as `F`, `B`, `L`, `R`, `S`, or as `Forward`, `Backward`, `Left`,
 | Closed hand, thumb left / right | Turn left / right |
 | Open palm | Stop |
 | No hand | Stop; disarms after 3 s |
-| Two hands in view | The nearest hand drives (drawn green), the other is ignored (grey) |
+| Several hands in view | The nearest hand drives (drawn green), the others are ignored (grey) |
 
 Keys: **Space** emergency stop and disarm, **Q** / **Esc** quit.
 
-Disabled HandNav gestures: point (cursor), two fingers (scroll, pages, click), pinch/zoom. Fist no longer means play/pause, and thumbs no longer click. The enabled set is `CAR_GESTURES` in `backend/car_controller.py`.
+Disabled HandNav gestures: point (cursor), two fingers (scroll, pages, click), pinch/zoom. Fist no longer means play/pause, and thumbs no longer click. The enabled set is `CAR_GESTURES` in `car/car_controller.py`.
 
 If the car reacts late, see "If the car reacts late" in [docs/car-mode.md](docs/car-mode.md).
+
+## Project layout
+
+```
+main.py             Start here: the camera loop that connects everything
+run_handnav.sh/.cmd Run the app        setup.sh  Install it
+.env                Settings (port, timings)
+
+vision/             What the camera sees: camera, hands, gestures, hand model
+car/                What the car does: gesture -> command, Bluetooth link
+ui/                 The window: status panel, drawn hands
+firmware/NeoCar/    Arduino code that runs on the car
+scripts/            Fake car for testing without hardware
+tests/              Automated tests
+docs/               Technical notes
+```
+
+Each file is described in [docs/car-mode.md](docs/car-mode.md).
 
 ## Tests
 
@@ -59,4 +77,4 @@ If the car reacts late, see "If the car reacts late" in [docs/car-mode.md](docs/
 
 ## Technology
 
-Python 3.11, MediaPipe, OpenCV, pyserial, and python-dotenv.
+Python 3.11, OpenCV (running MediaPipe's hand models), pyserial, and python-dotenv.

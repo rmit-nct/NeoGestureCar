@@ -1,7 +1,7 @@
 """Rule-based hand gesture recognition for NEO HandNav.
 
-The classifier consumes the landmark format produced by
-``HandTracker.get_landmarks``: ``[landmark_id, x, y, z]`` for all 21 landmarks.
+The classifier consumes the landmark format of ``TrackedHands.driver``:
+``[landmark_id, x, y, z]`` for all 21 landmarks.
 It recognizes static hand shapes plus the existing pinch-distance zoom events.
 """
 

@@ -2,7 +2,7 @@ import threading
 import time
 import unittest
 
-from backend.camera import LatestFrameCamera
+from vision.camera import LatestFrameCamera
 
 
 class FakeCapture:
