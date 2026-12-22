@@ -1,9 +1,11 @@
-"""Send car commands over a serial link (HC-05 Bluetooth, USB, or a fake car).
+"""Send car commands over a serial link (USB, HC-05 Bluetooth, or a fake car).
+
+The HC-08 module is not a serial port: see ``car/ble_link.py``.
 
 ``CAR_PORT`` accepts anything ``serial.serial_for_url`` understands:
 
-* ``/dev/rfcomm0`` (Linux, HC-05 bound with rfcomm), ``COM5`` (Windows),
-  ``/dev/tty.HC-05`` (macOS)
+* ``/dev/ttyACM0``, ``/dev/ttyUSB0`` (Linux, USB cable), ``COM5`` (Windows),
+  ``/dev/rfcomm0`` (Linux, HC-05 bound with rfcomm)
 * ``socket://127.0.0.1:7777`` for the fake car simulator (scripts/fake_car.py)
 * ``loop://`` for tests
 
@@ -48,7 +50,26 @@ class DryRunLink:
         pass
 
 
-class SerialLink:
+class CarReplies:
+    """Collects the lines the car sends back."""
+
+    # Last line, e.g. "Forward"; empty if the car never replies.
+    reply = ""
+    _incoming = b""
+
+    def _reset_replies(self) -> None:
+        self.reply, self._incoming = "", b""
+
+    def _receive(self, data: bytes) -> None:
+        *lines, rest = (self._incoming + data).split(b"\n")
+        self._incoming = rest[-64:]  # never grows if the car sends no newlines
+        for line in lines:
+            text = "".join(c for c in line.decode("ascii", "ignore") if c.isprintable()).strip()
+            if text:
+                self.reply = text[:24]
+
+
+class SerialLink(CarReplies):
     def __init__(self, port: str, baudrate: int = 9600, *,
                  reconnect_seconds: float = 1.0, write_timeout: float = 0.05,
                  opener: Callable | None = None):
@@ -61,9 +82,6 @@ class SerialLink:
         self._opener = opener or self._default_opener
         self._serial = None
         self._error = "connecting..."
-        # Last line the car sent back, e.g. "Forward"; empty if it never replies.
-        self.reply = ""
-        self._incoming = b""
         self._lock = threading.Lock()
         self._closed = threading.Event()
         self._wake = threading.Event()
@@ -91,7 +109,7 @@ class SerialLink:
                             handle.close()
                             return
                         self._serial, self._error = handle, ""
-                        self.reply, self._incoming = "", b""
+                        self._reset_replies()
             self._wake.wait(self.reconnect_seconds)
             self._wake.clear()
 
@@ -128,14 +146,6 @@ class SerialLink:
                 pass
             self._wake.set()
             return False
-
-    def _receive(self, data: bytes) -> None:
-        *lines, rest = (self._incoming + data).split(b"\n")
-        self._incoming = rest[-64:]  # never grows if the car sends no newlines
-        for line in lines:
-            text = "".join(c for c in line.decode("ascii", "ignore") if c.isprintable()).strip()
-            if text:
-                self.reply = text[:24]
 
     def close(self) -> None:
         self._closed.set()

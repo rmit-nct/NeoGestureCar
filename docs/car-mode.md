@@ -6,8 +6,8 @@ commands as the phone RC app: `F` forward, `B` backward, `L` left, `R` right,
 `S` stop.
 
 ```
-Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> SerialLink -> HC-05 -> Arduino
-          (reused)       (reused)            gesture->F/B/L/R/S  ~20 per second   pyserial
+Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> BleLink -> HC-08 -> Arduino
+          (reused)       (reused)            gesture->F/B/L/R/S  ~20 per second   bleak
 ```
 
 | File | Role |
@@ -18,7 +18,8 @@ Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> 
 | `vision/hand_selector.py` | Picks the nearest hand when several are in view |
 | `vision/gesture_classifier.py` | Hand landmarks -> gesture; only `CAR_GESTURES` are enabled |
 | `car/car_controller.py` | Enabled gestures, gesture -> command, arm/disarm, safety rules |
-| `car/car_link.py` | Serial/Bluetooth link with background reconnect, 20 Hz keep-alive |
+| `car/ble_link.py` | Bluetooth link to the HC-08 with background reconnect |
+| `car/car_link.py` | The same over USB or to the fake car, 20 Hz keep-alive |
 | `ui/car_overlay.py` | Car status panel: link, ARMED/DISARMED, current command |
 | `firmware/NeoCar/` | Arduino sketch for the car: Bluetooth data -> action |
 | `scripts/fake_car.py` | Fake car for testing without hardware |
@@ -117,22 +118,38 @@ The panel shows `FPS`. Expect about 30.
 * **Too sensitive:** raise `CAR_COMMAND_CONFIRM_MS`; each extra 33 ms is one more
   camera frame of delay.
 
-## Connecting the real car (HC-05)
+## Connecting the real car (HC-08)
 
-Pair the HC-05 first (default PIN `1234` or `0000`), then set `CAR_PORT` in
-`.env`:
+The HC-08 uses Bluetooth Low Energy: no pairing, no PIN and no serial port on the
+laptop. Turn on the laptop's Bluetooth and set this in `.env`:
 
-* **Windows:** Settings -> Bluetooth -> More Bluetooth options -> COM Ports.
-  Use the *Outgoing* port, e.g. `CAR_PORT=COM5`.
-* **Linux:** `bluetoothctl` -> `pair <MAC>` -> `trust <MAC>`, then
-  `sudo rfcomm bind 0 <MAC> 1` and `CAR_PORT=/dev/rfcomm0`. Your user needs
-  access to the port (`uucp` group on Arch, `dialout` on Debian/Ubuntu).
-  On Arch, `rfcomm` is in the `bluez-deprecated-tools` package.
-* **macOS:** `CAR_PORT=/dev/tty.HC-05` (name may differ).
+```
+CAR_PORT=ble://HC-08
+```
 
-`CAR_BAUDRATE` must match `Serial.begin(...)` in the firmware (HC-05 default
-is 9600). If the link drops, the panel shows `DISCONNECTED` and the app
-reconnects every second; the car must stop by itself (firmware watchdog).
+`HC-08` is the module's factory name. If several cars are nearby, use the address
+of yours, e.g. `CAR_PORT=ble://AA:BB:CC:DD:EE:FF`; the panel shows it once
+connected (macOS shows its own ID instead, which works too).
+
+| HC-08 | Arduino Uno/Nano |
+|---|---|
+| VCC | 5V on a breakout board that accepts it; 3.3V for the bare module |
+| GND | GND |
+| TXD | Pin 0 (RX) |
+| RXD | Pin 1 (TX) through a voltage divider: the module takes 3.3 V signals |
+
+The module's LED blinks while waiting and stays on when connected. If the panel
+says `not found`, check its power and close any phone app that is connected to it:
+it accepts one connection and is invisible meanwhile.
+
+`Serial.begin(...)` in the firmware must match the HC-08 (9600 from the factory).
+If the link drops, the panel shows `DISCONNECTED` and the app keeps reconnecting;
+the car must stop by itself (firmware watchdog).
+
+Over a USB cable, with the HC-08 unplugged, use `CAR_PORT=/dev/ttyACM0` or
+`/dev/ttyUSB0` (Windows: `COM5`) and set `CAR_BAUDRATE` to the firmware's speed.
+On Linux your user needs access to the port (`uucp` group on Arch, `dialout` on
+Debian/Ubuntu).
 
 ## Bluetooth data
 
@@ -153,7 +170,7 @@ matches the phone RC app; keep it unless the firmware needs words.
 
 1. Open `NeoCar.ino` and paste the car's motor code into the six functions at
    the top (`setupMotors`, `moveForward`, ...).
-2. Disconnect the HC-05 from pins 0/1, upload, connect it again.
+2. Disconnect the HC-08 from pins 0/1, upload, connect it again.
 
 `readAction(char)` in `CarAction.h` turns received data into an action and works
 for both formats without changes. To add it to an existing sketch, copy that file

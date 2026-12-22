@@ -1,11 +1,12 @@
-// NEO Car: nhận lệnh Bluetooth (HC-05) từ NEO HandNav Car và điều khiển động cơ.
+// NEO Car: nhận lệnh Bluetooth (HC-08) từ NEO HandNav Car và điều khiển động cơ.
 //
-// HC-05 nối vào Serial (chân 0/1). Rút HC-05 ra khi nạp code.
+// HC-08 nối vào Serial: TXD -> chân 0, RXD -> chân 1 (qua cầu chia áp, RXD chỉ
+// chịu 3.3V). Rút HC-08 ra khi nạp code.
 // VIỆC CẦN LÀM: dán code động cơ của xe vào 6 hàm ngay bên dưới.
 
 #include "CarAction.h"
 
-const unsigned long BAUD = 9600;             // giống CAR_BAUDRATE trong .env
+const unsigned long BAUD = 9600;             // mặc định của HC-08
 const unsigned long COMMAND_TIMEOUT = 300;   // ms không có lệnh thì tự dừng
 
 CarAction currentAction = ACTION_STOP;

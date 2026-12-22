@@ -20,6 +20,7 @@ import time
 import cv2
 from dotenv import load_dotenv
 
+from car.ble_link import BleLink
 from car.car_controller import (
     CAR_GESTURES, CarCommand, CarController, CarSettings, gesture_label,
 )
@@ -78,7 +79,7 @@ def read_gesture(hands, classifiers, now, image_width):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Drive the NEO car with hand gestures")
-    parser.add_argument("--port", help="Override CAR_PORT, e.g. /dev/rfcomm0, COM5, socket://127.0.0.1:7777")
+    parser.add_argument("--port", help="Override CAR_PORT, e.g. ble://HC-08, /dev/ttyACM0, COM5, socket://127.0.0.1:7777")
     parser.add_argument("--dry-run", action="store_true", help="Print commands instead of sending them")
     parser.add_argument("--scale", type=float, help="Window size multiplier, overrides CAR_WINDOW_SCALE (default 1.5)")
     args = parser.parse_args()
@@ -101,6 +102,8 @@ def main() -> int:
         if not args.dry_run:
             print("CAR_PORT is not set: running in dry-run mode (commands are printed).")
         link = DryRunLink()
+    elif port.lower().startswith("ble://"):
+        link = BleLink(port[len("ble://"):])
     else:
         link = SerialLink(port, baudrate)
     sender = CommandSender(link, _ms("CAR_SEND_INTERVAL_MS", 50))

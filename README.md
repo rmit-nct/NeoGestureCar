@@ -29,7 +29,7 @@ Without hardware, use the fake car (two terminals):
 ./run_handnav.sh --port socket://127.0.0.1:7777
 ```
 
-`./run_handnav.sh --dry-run` only prints the commands. For the real car, set `CAR_PORT` in `.env` and run `./run_handnav.sh` (Windows: `run_handnav.cmd`). See [docs/car-mode.md](docs/car-mode.md) for HC-05 setup and the firmware watchdog.
+`./run_handnav.sh --dry-run` only prints the commands. For the real car, set `CAR_PORT` in `.env` and run `./run_handnav.sh` (Windows: `run_handnav.cmd`). See [docs/car-mode.md](docs/car-mode.md) for HC-08 setup and the firmware watchdog.
 
 Commands go out as `F`, `B`, `L`, `R`, `S`, or as `Forward`, `Backward`, `Left`, `Right`, `Stop` with `CAR_COMMAND_FORMAT=word`. The Arduino code that receives them is in [firmware/NeoCar](firmware/NeoCar).
 
@@ -77,4 +77,4 @@ Each file is described in [docs/car-mode.md](docs/car-mode.md).
 
 ## Technology
 
-Python 3.11, OpenCV (running MediaPipe's hand models), pyserial, and python-dotenv.
+Python 3.11, OpenCV (running MediaPipe's hand models), bleak, pyserial, and python-dotenv.

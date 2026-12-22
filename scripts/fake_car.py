@@ -96,7 +96,7 @@ class FakeCar:
 
 
 class FakeCarServer:
-    """Accepts one TCP client at a time, like a paired HC-05."""
+    """Accepts one TCP client at a time, like the Bluetooth module."""
 
     def __init__(self, car: FakeCar, host: str = "127.0.0.1", port: int = 7777):
         self.car = car
