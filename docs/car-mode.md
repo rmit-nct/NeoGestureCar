@@ -14,6 +14,7 @@ Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> 
 |---|---|
 | `main.py` | Camera loop |
 | `backend/camera.py` | Background reader that always returns the newest frame |
+| `backend/hand_selector.py` | Picks the nearest hand when several are in view |
 | `backend/gesture_classifier.py` | Hand landmarks -> gesture; only `CAR_GESTURES` are enabled |
 | `backend/car_controller.py` | Enabled gestures, gesture -> command, arm/disarm, safety rules |
 | `backend/car_link.py` | Serial/Bluetooth link with background reconnect, 20 Hz keep-alive |
@@ -31,7 +32,8 @@ Camera -> HandTracker -> GestureClassifier -> CarController -> CommandSender -> 
 | Closed hand, thumb down | `B` backward |
 | Closed hand, thumb to your left / right | `L` / `R` turn |
 | Open palm, any other pose | `S` stop |
-| No hand or two hands | `S` stop; disarms after 3 s |
+| No hand | `S` stop; disarms after 3 s |
+| Two hands in view | The nearest hand drives; the other is ignored |
 | Space key | Emergency stop and disarm |
 
 Each thumb direction covers about 41 degrees to either side; on a diagonal
@@ -40,6 +42,18 @@ stops the car, but holding that fist for a second disarms it. An open palm, a fi
 recognized; an unknown pose stops it after `CAR_UNKNOWN_GRACE_MS` (150 ms).
 Moving or changing direction needs the pose
 to be held for `CAR_COMMAND_CONFIRM_MS` (60 ms) first.
+
+## Several hands in view
+
+The hand with the biggest palm in the picture, which is the one nearest the
+camera, drives the car and is drawn green; the other is drawn grey and ignored.
+The panel shows `(nearest of 2)`. Control stays with the same hand until another
+hand is clearly nearer (palm 25% bigger), so two hands at a similar distance do
+not take turns. Anyone whose hand gets nearer to the camera than the driver's
+takes over the car.
+
+Hand tracking follows at most two hands (more would slow it down). With three or
+more hands in view, MediaPipe may not report the nearest one.
 
 ## Disabled gestures
 

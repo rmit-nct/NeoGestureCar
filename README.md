@@ -42,7 +42,8 @@ Commands go out as `F`, `B`, `L`, `R`, `S`, or as `Forward`, `Backward`, `Left`,
 | Closed hand, thumb down | Reverse |
 | Closed hand, thumb left / right | Turn left / right |
 | Open palm | Stop |
-| No hand or two hands | Stop; disarms after 3 s |
+| No hand | Stop; disarms after 3 s |
+| Two hands in view | The nearest hand drives (drawn green), the other is ignored (grey) |
 
 Keys: **Space** emergency stop and disarm, **Q** / **Esc** quit.
 

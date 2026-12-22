@@ -26,6 +26,7 @@ from backend.car_controller import (
 )
 from backend.car_link import CommandSender, DryRunLink, SerialLink
 from backend.gesture_classifier import GestureClassifier
+from backend.hand_selector import HandSelector
 from backend.hand_tracker import HandTracker
 from ui.car_overlay import render_car_panel
 
@@ -51,6 +52,28 @@ def _window_scale(cli_value: float | None) -> float:
     return min(max(value, 0.5), 4.0)
 
 
+def read_gesture(hands, selector, classifier, now, image_width):
+    """Gesture of the nearest hand. Return ``(gesture, name, chosen index)``.
+
+    ``gesture`` is ``None`` when no hand is in view.
+    """
+    chosen, new_hand = selector.select(hands)
+    if chosen is None:
+        classifier.reset()
+        return None, "no hand", None
+    if new_hand:
+        classifier.reset()  # its smoothing still holds the previous hand
+    try:
+        result = classifier.classify(hands[chosen], now, image_width)
+        gesture, name = result.gesture, gesture_label(result.gesture)
+    except ValueError:
+        classifier.reset()
+        gesture, name = None, "invalid landmarks"
+    if len(hands) > 1:
+        name += f" (nearest of {len(hands)})"
+    return gesture, name, chosen
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Drive the NEO car with hand gestures")
     parser.add_argument("--port", help="Override CAR_PORT, e.g. /dev/rfcomm0, COM5, socket://127.0.0.1:7777")
@@ -70,6 +93,7 @@ def main() -> int:
         disarm_after_lost_seconds=_ms("CAR_DISARM_AFTER_LOST_MS", 3000),
     )
     controller = CarController(settings)
+    selector = HandSelector()
     classifier = GestureClassifier(enabled_gestures=CAR_GESTURES, min_stable_frames=2)
 
     if args.dry_run or not port:
@@ -116,23 +140,16 @@ def main() -> int:
                 return 1
             frame = cv2.flip(frame, 1)
             tracker.process_frame(frame)
-            hands = tracker.get_landmarks(frame, draw=True)
+            hands = tracker.get_landmarks(frame, draw=False)
             now = time.monotonic()
             if previous is not None and now > previous:
                 fps = .9 * fps + .1 / (now - previous) if fps else 1 / (now - previous)
             previous = now
 
-            gesture = None
-            gesture_name = "no hand" if not hands else "several hands"
-            if len(hands) == 1:
-                try:
-                    result = classifier.classify(hands[0], now, frame.shape[1])
-                    gesture, gesture_name = result.gesture, gesture_label(result.gesture)
-                except ValueError:
-                    classifier.reset()
-                    gesture_name = "invalid landmarks"
-            else:
-                classifier.reset()
+            # Several hands: only the nearest one drives (green), others are grey.
+            gesture, gesture_name, chosen = read_gesture(hands, selector, classifier, now, frame.shape[1])
+            for i, hand in enumerate(hands):
+                tracker._draw_landmarks(frame, hand, (0, 255, 0) if i == chosen else (130, 130, 130))
 
             command = controller.update(gesture, now)
             sender.send(command.bluetooth_data(command_format), now)

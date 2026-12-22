@@ -110,9 +110,9 @@ class HandTracker:
                         
         return all_hands # Trả về list các bàn tay (có thể là [] hoặc [hand1] hoặc [hand1, hand2])
 
-    def _draw_landmarks(self, frame, current_hand):
+    def _draw_landmarks(self, frame, current_hand, color=(0, 255, 0)):
         for id, cx, cy, cz in current_hand:  # Cập nhật unpacking 4 biến
-            cv2.circle(frame, (int(cx), int(cy)), 5, (0, 255, 0), -1)
+            cv2.circle(frame, (int(cx), int(cy)), 5, color, -1)
         
         # Danh sách các đường kết nối giữa các landmark
         connections = [
@@ -128,7 +128,7 @@ class HandTracker:
         for start_idx, end_idx in connections:
             start_point = tuple(int(value) for value in current_hand[start_idx][1:3])
             end_point = tuple(int(value) for value in current_hand[end_idx][1:3])
-            cv2.line(frame, start_point, end_point, (0, 255, 0), 2)
+            cv2.line(frame, start_point, end_point, color, 2)
 
 # ==========================================
 # PHẦN CHẠY THỬ - CHỈ CHẠY KHI THỰC THI FILE NÀY

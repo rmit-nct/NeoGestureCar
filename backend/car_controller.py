@@ -9,7 +9,8 @@ Safety rules from the NEO Car Gesture proposal:
 
 * The car only moves while ARMED. Holding a fist (thumb tucked in) toggles armed/disarmed once;
   the fist must be released before it can toggle again.
-* Open palm, an unknown pose, no hand or several hands mean STOP.
+* Open palm, an unknown pose or no hand mean STOP. With several hands in view,
+  only the nearest one counts (``backend.hand_selector``).
 * Stopping is immediate. Starting or changing direction must be confirmed for
   a short time so a single misread frame cannot move the car.
 * If the hand stays out of view for a while, the car disarms itself.
@@ -123,7 +124,7 @@ class CarController:
     def update(self, gesture: Gesture | None, timestamp: float) -> CarCommand:
         """Return the command to send now.
 
-        ``gesture`` is ``None`` when there is not exactly one hand in view.
+        ``gesture`` is ``None`` when no hand is in view.
         """
         if not isfinite(timestamp):
             raise ValueError("timestamp must be finite")
